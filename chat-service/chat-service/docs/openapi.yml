@@ -1,0 +1,431 @@
+openapi: 3.0.3
+info:
+  title: Real-time Chat Service API
+  version: 1.0.0
+servers:
+  - url: http://localhost:8080/api
+paths:
+  /sessions:
+    post:
+      summary: Create a chat session
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SessionCreateRequest'
+      responses:
+        '200':
+          description: Created session
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SessionCreateResponse'
+        '400':
+          description: Invalid request payload or parameters.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    get:
+      summary: List sessions
+      parameters:
+        - in: query
+          name: status
+          schema:
+            type: string
+            enum: [ONGOING, COMPLETED]
+          description: Filter sessions by status.
+        - in: query
+          name: userId
+          schema:
+            type: string
+          description: Filter sessions by participant user ID.
+      responses:
+        '200':
+          description: List of chat sessions.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/SessionResponse'
+  /sessions/{sessionId}/join:
+    post:
+      summary: Join a session
+      parameters:
+        - $ref: '#/components/parameters/SessionId'
+        - in: query
+          name: userId
+          required: true
+          schema:
+            type: string
+          description: The user ID to join the session.
+      responses:
+        '200':
+          description: User successfully joined the session.
+        '404':
+          description: Session not found or already ended.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /sessions/{sessionId}/leave:
+    post:
+      summary: Leave a session
+      parameters:
+        - $ref: '#/components/parameters/SessionId'
+        - in: query
+          name: userId
+          required: true
+          schema:
+            type: string
+          description: The user ID to leave the session.
+      responses:
+        '200':
+          description: User successfully left the session.
+        '404':
+          description: Session or participant not found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /sessions/{sessionId}/events:
+    post:
+      summary: Append an event or message to a session
+      description: clientEventId is the idempotency key scoped by sessionId, preventing duplicate event processing.
+      parameters:
+        - $ref: '#/components/parameters/SessionId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EventMessageRequest'
+      responses:
+        '200':
+          description: Event successfully stored. `duplicate=true` indicates the request was a replayed duplicate.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventMessageResponse'
+        '400':
+          description: Invalid event payload or parameters.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Session or participant not found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    get:
+      summary: Get events by server sequence range
+      description: Retrieves events for a session within a specified server sequence number range.
+      parameters:
+        - $ref: '#/components/parameters/SessionId'
+        - in: query
+          name: from
+          schema:
+            type: integer
+            format: int64
+          description: Start sequence number (inclusive).
+        - in: query
+          name: to
+          schema:
+            type: integer
+            format: int64
+          description: End sequence number (inclusive).
+      responses:
+        '200':
+          description: List of events within the specified range.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/EventMessageResponse'
+        '400':
+          description: Invalid sequence range.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Session not found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /sessions/{sessionId}/end:
+    post:
+      summary: End a chat session
+      description: Marks a session as ended, preventing further events.
+      parameters:
+        - $ref: '#/components/parameters/SessionId'
+      responses:
+        '200':
+          description: Session successfully ended.
+        '404':
+          description: Session not found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /sessions/{sessionId}/timeline:
+    get:
+      summary: Restore session state at a specific point in time
+      description: Reconstructs the session state (participants, messages) by replaying events up to the specified timestamp or latest if 'at' is omitted.
+      parameters:
+        - $ref: '#/components/parameters/SessionId'
+        - in: query
+          name: at
+          schema:
+            type: string
+            format: date-time
+          description: ISO 8601 timestamp to restore the session to. If omitted, restores to the latest state.
+      responses:
+        '200':
+          description: Restored session state including participants and messages.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SessionRestoreResponse'
+        '400':
+          description: Invalid timestamp format.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Session not found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /sessions/{sessionId}/snapshots:
+    post:
+      summary: Create a snapshot from the current replayed session state
+      description: Generates a snapshot of the current session state, optimizing future timeline restorations.
+      parameters:
+        - $ref: '#/components/parameters/SessionId'
+      responses:
+        '200':
+          description: Snapshot successfully created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SnapshotResponse'
+        '404':
+          description: Session not found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+components:
+  parameters:
+    SessionId:
+      in: path
+      name: sessionId
+      required: true
+      schema:
+        type: string
+      description: Unique identifier for the chat session.
+  schemas:
+    ErrorResponse:
+      type: object
+      properties:
+        timestamp:
+          type: string
+          format: date-time
+          description: The time the error occurred.
+        status:
+          type: integer
+          description: HTTP status code.
+        error:
+          type: string
+          description: HTTP error message.
+        message:
+          type: string
+          description: A detailed error message.
+        path:
+          type: string
+          description: The request URI path.
+      example:
+        timestamp: "2026-07-01T13:00:00Z"
+        status: 400
+        error: "Bad Request"
+        message: "Invalid input provided"
+        path: "/api/sessions/invalid-id/join"
+    SessionCreateRequest:
+      type: object
+      required:
+        - createdBy
+      properties:
+        createdBy:
+          type: string
+          description: User ID of the session creator.
+        initialParticipantUserId:
+          type: string
+          description: User ID of the initial participant to automatically join the session.
+    SessionCreateResponse:
+      type: object
+      properties:
+        sessionId:
+          type: string
+          description: Unique identifier for the newly created session.
+        createdAt:
+          type: string
+          format: date-time
+          description: Timestamp when the session was created.
+    EventMessageRequest:
+      type: object
+      required:
+        - clientEventId
+        - eventType
+        - userId
+      properties:
+        clientEventId:
+          type: string
+          description: Client-generated unique ID for this event, used for idempotency within a session.
+        userId:
+          type: string
+          description: The user ID who initiated the event.
+        eventType:
+          type: string
+          enum: [message, join, leave, disconnect, reconnect, edit_message, delete_message]
+          description: Type of event.
+        messageContent:
+          type: string
+          description: Content of the message event, if eventType is 'message'.
+        payload:
+          type: string
+          nullable: true
+          description: Raw JSON string or event-specific text payload.
+        clientTimestamp:
+          type: string
+          format: date-time
+          description: Client-side timestamp of the event.
+    EventMessageResponse:
+      type: object
+      properties:
+        eventId:
+          type: string
+          description: Server-generated unique ID for the stored event.
+        clientEventId:
+          type: string
+          description: Client-generated ID, reflecting the idempotency key.
+        sequenceNumber:
+          type: integer
+          format: int64
+          description: Server-assigned sequence number, guaranteeing event order within a session.
+        participantId:
+          type: string
+          description: Unique ID of the participant involved in the event.
+        userId:
+          type: string
+          description: User ID of the participant involved in the event.
+        content:
+          type: string
+          description: Content of the event, typically message content for 'message' events.
+        payload:
+          type: string
+          nullable: true
+          description: Raw payload of the event if exposed by the API.
+        timestamp:
+          type: string
+          format: date-time
+          description: Server-side timestamp when the event was processed.
+        type:
+          type: string
+          description: Type of the event.
+        duplicate:
+          type: boolean
+          description: True if this event was a duplicate request and an existing event was returned.
+    SessionRestoreResponse:
+      type: object
+      properties:
+        sessionId:
+          type: string
+          description: Unique identifier of the restored session.
+        restorePoint:
+          type: string
+          format: date-time
+          description: The timestamp to which the session state was restored.
+        restoredThroughSequence:
+          type: integer
+          format: int64
+          description: The highest sequence number of events included in the restored state.
+        events:
+          type: array
+          items:
+            $ref: '#/components/schemas/EventMessageResponse'
+          description: List of messages/events in the session up to the restore point.
+        participants:
+          type: array
+          items:
+            $ref: '#/components/schemas/ParticipantState'
+          description: Current participants and their presence state at the restore point.
+    ParticipantState:
+      type: object
+      properties:
+        participantId:
+          type: string
+          description: Unique ID of the participant.
+        userId:
+          type: string
+          description: User ID associated with the participant.
+        joinedAt:
+          type: string
+          format: date-time
+          description: Timestamp when the participant joined the session.
+        lastActiveAt:
+          type: string
+          format: date-time
+          description: Last active timestamp of the participant.
+        status:
+          type: string
+          enum: [ONLINE, OFFLINE]
+          description: Current presence status of the participant.
+    SessionResponse:
+      type: object
+      properties:
+        sessionId:
+          type: string
+          description: Unique identifier for the chat session.
+        status:
+          type: string
+          enum: [ONGOING, COMPLETED]
+          description: Current status of the session.
+        createdAt:
+          type: string
+          format: date-time
+          description: Timestamp when the session was created.
+        createdBy:
+          type: string
+          description: User ID who created the session.
+        participantCount:
+          type: integer
+          description: Number of active participants in the session.
+    SnapshotResponse:
+      type: object
+      properties:
+        snapshotId:
+          type: string
+          description: Unique identifier for the created snapshot.
+        sessionId:
+          type: string
+          description: The session ID this snapshot belongs to.
+        snapshotSequence:
+          type: integer
+          format: int64
+          description: The sequence number up to which this snapshot was taken.
+        snapshotAt:
+          type: string
+          format: date-time
+          description: The timestamp when the snapshot was taken.
+        snapshotContent:
+          type: string
+          description: The JSON content representing the session state at the snapshot point.

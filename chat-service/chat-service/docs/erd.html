@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Real-time Chat Service ERD</title>
+  <style>
+    body {
+      margin: 0;
+      background: #f7f8fa;
+      color: #18202a;
+      font-family: Arial, sans-serif;
+    }
+    main {
+      max-width: 1180px;
+      margin: 0 auto;
+      padding: 32px 20px;
+    }
+    h1 {
+      margin: 0 0 8px;
+      font-size: 26px;
+    }
+    p {
+      margin: 0 0 20px;
+      color: #4b5563;
+      line-height: 1.55;
+    }
+    svg {
+      width: 100%;
+      height: auto;
+      background: #ffffff;
+      border: 1px solid #d8dee8;
+    }
+    .table {
+      fill: #ffffff;
+      stroke: #40566f;
+      stroke-width: 1.5;
+    }
+    .header {
+      fill: #e8f0fb;
+    }
+    .storage {
+      fill: #f7fbf8;
+      stroke: #496b54;
+    }
+    .title {
+      font-size: 18px;
+      font-weight: 700;
+      fill: #172033;
+    }
+    .field {
+      font-size: 14px;
+      fill: #273244;
+    }
+    .key {
+      font-weight: 700;
+    }
+    .rel {
+      stroke: #50657d;
+      stroke-width: 2;
+      fill: none;
+      marker-end: url(#arrow);
+    }
+    .rel-label {
+      font-size: 13px;
+      fill: #415064;
+      font-weight: 700;
+    }
+  </style>
+</head>
+<body>
+<main>
+  <h1>Real-time Chat Service ERD</h1>
+  <p>세션은 참여자, 이벤트, 스냅샷을 소유합니다. 이벤트는 append-only 로그이며, 세션 내 서버 시퀀스와 클라이언트 이벤트 ID로 순서 정합성과 멱등성을 보장합니다.</p>
+  <svg viewBox="0 0 1140 720" role="img" aria-label="Chat service entity relationship diagram">
+    <defs>
+      <marker id="arrow" markerWidth="10" markerHeight="8" refX="9" refY="4" orient="auto">
+        <path d="M0,0 L10,4 L0,8 Z" fill="#50657d"></path>
+      </marker>
+    </defs>
+
+    <path class="rel" d="M330 178 H455"></path>
+    <text class="rel-label" x="360" y="166">1:N participants</text>
+    <path class="rel" d="M330 325 H820"></path>
+    <text class="rel-label" x="520" y="313">1:N events</text>
+    <path class="rel" d="M330 468 H455"></path>
+    <text class="rel-label" x="362" y="456">1:N snapshots</text>
+    <path class="rel" d="M740 215 C825 215 825 292 820 292"></path>
+    <text class="rel-label" x="764" y="248">participant events</text>
+
+    <g transform="translate(70 98)">
+      <rect class="table" width="260" height="410" rx="6"></rect>
+      <rect class="header" width="260" height="48" rx="6"></rect>
+      <text class="title" x="18" y="31">SESSIONS</text>
+      <text class="field key" x="18" y="78">PK session_id</text>
+      <text class="field" x="18" y="108">start_time</text>
+      <text class="field" x="18" y="138">end_time</text>
+      <text class="field" x="18" y="168">status</text>
+      <text class="field" x="18" y="198">created_by</text>
+      <text class="field" x="18" y="228">created_at</text>
+      <text class="field" x="18" y="282">Order source:</text>
+      <text class="field" x="18" y="312">events(session_id,</text>
+      <text class="field" x="18" y="337">sequence_number)</text>
+    </g>
+
+    <g transform="translate(455 80)">
+      <rect class="table" width="285" height="238" rx="6"></rect>
+      <rect class="header" width="285" height="48" rx="6"></rect>
+      <text class="title" x="18" y="31">PARTICIPANTS</text>
+      <text class="field key" x="18" y="78">PK participant_id</text>
+      <text class="field key" x="18" y="108">FK session_id</text>
+      <text class="field" x="18" y="138">user_id</text>
+      <text class="field" x="18" y="168">join_time / leave_time</text>
+      <text class="field" x="18" y="198">status: ONLINE, OFFLINE</text>
+    </g>
+
+    <g transform="translate(455 355)">
+      <rect class="storage" width="285" height="250" rx="6"></rect>
+      <rect class="header" width="285" height="48" rx="6"></rect>
+      <text class="title" x="18" y="31">SNAPSHOTS</text>
+      <text class="field key" x="18" y="78">PK snapshot_id</text>
+      <text class="field key" x="18" y="108">FK session_id</text>
+      <text class="field" x="18" y="138">snapshot_time</text>
+      <text class="field key" x="18" y="168">event_sequence</text>
+      <text class="field" x="18" y="198">state_payload JSON</text>
+    </g>
+
+    <g transform="translate(820 195)">
+      <rect class="storage" width="280" height="310" rx="6"></rect>
+      <rect class="header" width="280" height="48" rx="6"></rect>
+      <text class="title" x="18" y="31">EVENTS</text>
+      <text class="field key" x="18" y="78">PK event_id</text>
+      <text class="field key" x="18" y="108">FK session_id</text>
+      <text class="field key" x="18" y="138">FK participant_id</text>
+      <text class="field" x="18" y="168">event_type</text>
+      <text class="field key" x="18" y="198">client_event_id</text>
+      <text class="field" x="18" y="228">sequence_number</text>
+      <text class="field" x="18" y="258">payload JSON</text>
+      <text class="field" x="18" y="288">created_at</text>
+    </g>
+  </svg>
+</main>
+</body>
+</html>
